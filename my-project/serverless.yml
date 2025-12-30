@@ -1,0 +1,94 @@
+service: gbinnov-api
+
+provider:
+  name: aws
+  runtime: nodejs20.x
+  region: us-east-1
+  iam:
+    role:
+      statements:
+        - Effect: "Allow"
+          Action:
+            - "dynamodb:DescribeTable"
+            - "dynamodb:Query"
+            - "dynamodb:Scan"
+            - "dynamodb:GetItem"
+            - "dynamodb:PutItem"
+            - "dynamodb:UpdateItem"
+            - "dynamodb:DeleteItem"
+          Resource:
+            - "arn:aws:dynamodb:${aws:region}:${aws:accountId}:table/gbinnov-customerTable-dev"
+  apiGateway:
+    request:
+      schemas:
+        Gbdata:
+          name: Gbdata
+          schema: ${file(models/gbdata.json)}
+        Gbdatarray:
+          name: Gbdatarray
+          schema: ${file(models/gbdatarray.json)}
+        Empty:
+          name: Empty
+          schema: ${file(models/empty.json)}
+        Error:
+          name: Error
+          schema: ${file(models/error.json)}
+
+functions:
+  postGbinnov:
+    handler: functions/postGbinnov.handler
+    events:
+      - http:
+          path: Gbinnov
+          method: post
+          cors: true
+          integration: lambda
+          request:
+            schemas:
+              application/json: Gbdata
+            template:
+              application/json: |
+                #set($inputRoot = $util.parseJson($input.body))
+                {
+                  "age": $inputRoot.age,
+                  "height": $inputRoot.height,
+                  "income": $inputRoot.income, 
+                  "userId": "$context.authorizer.principalId"
+                }
+          response:
+            statusCodes:
+              201:
+                template:
+                  application/json: ""
+
+  deleteGbinnov:
+    handler: functions/deleteGbinnov.handler
+    events:
+      - http:
+          path: Gbinnov
+          method: delete
+          cors: true
+
+  getGbinnov:
+    handler: functions/getGbinnov.handler
+    events:
+      - http:
+          path: Gbinnov/{type}
+          method: get
+          cors: true
+
+resources:
+  Resources:
+    GbCustomerTable:
+      Type: 'AWS::DynamoDB::Table'
+      Properties:
+        TableName: 'gbinnov-customerTable-dev'
+        AttributeDefinitions:
+          - AttributeName: primary_key
+            AttributeType: S
+        KeySchema:
+          - AttributeName: primary_key
+            KeyType: HASH
+        ProvisionedThroughput:
+          ReadCapacityUnits: 1
+          WriteCapacityUnits: 1
